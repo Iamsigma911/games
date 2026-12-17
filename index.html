@@ -1,0 +1,279 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GameZone Arcade</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090e20;color:white;font-family:Arial,sans-serif}
+header{text-align:center;padding:25px;background:linear-gradient(120deg,#6325d9,#087de0)}
+header h1{font-size:38px;margin:5px}
+header p{margin:8px}
+nav{text-align:center;padding:15px}
+nav span{background:#202b48;padding:10px 17px;border-radius:20px}
+main{max-width:1100px;margin:auto;padding:15px}
+h2{margin:20px 0}
+.games{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:14px}
+.game{background:#18223d;border:1px solid #33446c;border-radius:16px;padding:18px 10px;text-align:center;cursor:pointer;transition:.2s}
+.game:hover{transform:translateY(-5px);background:#293b67}
+.emoji{font-size:43px}
+.game h3{font-size:16px;margin:9px 0}
+.game button,.controls button,#back{background:#6941e9;color:white;border:0;border-radius:9px;padding:10px 15px;cursor:pointer;font-weight:bold}
+#play{display:none;text-align:center}
+#screen{background:#111b30;border:2px solid #536b9b;border-radius:12px;width:100%;max-width:750px;height:390px;display:block;margin:15px auto;touch-action:none}
+.controls{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:15px}
+#instructions{color:#c9d4f4}
+#score{color:#ffe46a;font-size:20px}
+footer{text-align:center;color:#8996b9;padding:30px}
+</style>
+</head>
+<body>
+<header>
+<h1>🎮 GAMEZONE</h1>
+<p>12 awesome games. One arcade. Endless fun!</p>
+</header>
+<nav><span>⭐ FREE GAMES</span></nav>
+<main>
+<section id="home">
+<h2>🔥 Choose Your Game</h2>
+<div class="games" id="games"></div>
+</section>
+<section id="play">
+<h2 id="gameTitle">Game</h2>
+<p id="instructions"></p>
+<div id="score">Score: 0</div>
+<canvas id="screen" width="750" height="390"></canvas>
+<div class="controls">
+<button id="left">◀ Left</button>
+<button id="jump">⬆ Jump</button>
+<button id="right">Right ▶</button>
+<button id="action">ACTION</button>
+<button id="restart">↻ Restart</button>
+<button id="back">← Games</button>
+</div>
+<p>Keyboard: Arrow keys / WASD / Space</p>
+</section>
+</main>
+<footer>🎮 GAMEZONE ARCADE • Made for fun!</footer>
+<script>
+const games=[
+["🥊","Stickman Fight","fight"],
+["✈️","Fly a Plane","plane"],
+["🏎️","Car Racing","car"],
+["🚀","Space Shooter","space"],
+["🐍","Snake","snake"],
+["🏓","Ping Pong","pong"],
+["🧱","Brick Breaker","brick"],
+["🐦","Sky Flyer","fly"],
+["🏀","Basketball","basket"],
+["🧩","Memory Match","memory"],
+["🏃","Obstacle Runner","run"],
+["🪙","Coin Collector","coin"]
+];
+const list=document.getElementById("games");
+games.forEach(g=>{
+ let d=document.createElement("div");d.className="game";
+ d.innerHTML=`<div class="emoji">${g[0]}</div><h3>${g[1]}</h3><button>PLAY NOW</button>`;
+ d.onclick=()=>start(g[2],g[1]);list.appendChild(d);
+});
+const canvas=document.getElementById("screen"),ctx=canvas.getContext("2d");
+const W=750,H=390;
+let game="",score=0,player,objects=[],keys={},timer=0,over=false,frame=0,ball,blocks=[],snake=[],dir={x:1,y:0},food,turns=[],matches=[],selected=[],moves=0;
+const rand=n=>Math.random()*n;
+function start(id,name){
+ game=id;score=0;timer=0;frame=0;over=false;objects=[];keys={};
+ player={x:W/2,y:H-65,vx:0,vy:0};
+ ball={x:W/2,y:H/2,vx:4,vy:3};
+ blocks=[];snake=[];turns=[];matches=[];selected=[];moves=0;
+ document.getElementById("home").style.display="none";
+ document.getElementById("play").style.display="block";
+ document.getElementById("gameTitle").textContent=name;
+ document.getElementById("instructions").textContent={
+ fight:"Move with arrows. Press SPACE to punch the training dummy.",
+ plane:"Fly with arrows and avoid the clouds. Collect stars!",
+ car:"Steer left and right. Avoid the other cars!",
+ space:"Move and shoot with SPACE. Destroy the asteroids!",
+ snake:"Eat the food. Use the arrow keys to turn.",
+ pong:"Move your paddle with UP and DOWN. Keep the ball in play!",
+ brick:"Move your paddle and break every brick!",
+ fly:"Tap or press SPACE to flap and avoid obstacles!",
+ basket:"Move left and right. Press SPACE to shoot the basketball!",
+ memory:"Click two cards to find matching pairs.",
+ run:"Jump over obstacles with SPACE or UP!",
+ coin:"Move around and collect the coins. Avoid the red obstacles!"
+ }[id];
+ if(id==="snake"){snake=[{x:8,y:8},{x:7,y:8},{x:6,y:8}];food={x:15,y:8};}
+ if(id==="brick")for(let y=0;y<4;y++)for(let x=0;x<10;x++)blocks.push({x:35+x*68,y:35+y*28,alive:true});
+ if(id==="memory"){
+ let a=[1,2,3,4,5,6,1,2,3,4,5,6].sort(()=>rand(1)-.5);
+ matches=a.map((v,i)=>({v,x:110+(i%4)*140,y:95+Math.floor(i/4)*100,show:false,done:false}));
+ }
+ if(id==="pong"){player.x=30;player.y=160;}
+ if(id==="basket"){player.x=375;player.y=320;}
+ draw();
+}
+function text(t,x,y,size=25,color="white"){ctx.fillStyle=color;ctx.font=`bold ${size}px Arial`;ctx.fillText(t,x,y)}
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+function circle(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}
+function finish(){over=true;text("GAME OVER",275,180,38,"#ffdd55");text("Press RESTART to play again",220,220,20)}
+function draw(){
+ ctx.clearRect(0,0,W,H);rect(0,0,W,H,"#111b30");
+ if(game==="fight"){
+ rect(0,325,W,65,"#263e38");
+ circle(player.x,260,17,"#65eaff");rect(player.x-5,278,10,43,"#65eaff");
+ rect(player.x-22,294,12,30,"#65eaff");rect(player.x+10,294,12,30,"#65eaff");
+ circle(570,260,17,"#ff7373");rect(565,278,10,43,"#ff7373");
+ rect(548,295,45,8,"#ff7373");text("DUMMY",535,235,15);
+ text("🥊",player.x+10,255,23);
+ }
+ if(game==="plane"||game==="car"||game==="fly"||game==="run"||game==="coin"){
+ rect(0,320,W,70,"#31513d");
+ if(game==="car"){rect(180,0,390,H,"#414955");rect(370,0,8,H,"white");}
+ if(game==="plane"){text("☁️",120,100,35);text("☁️",500,160,35);}
+ if(game==="fly"){rect(0,0,W,H,"#15385d");}
+ if(game==="run"){rect(0,320,W,70,"#48643a");}
+ objects.forEach(o=>{
+ text(o.type==="coin"?"🪙":o.type==="star"?"⭐":o.type==="cloud"?"☁️":o.type==="basket"?"🧺":"🚧",o.x,o.y,29);
+ });
+ text(game==="car"?"🏎️":game==="plane"?"✈️":game==="fly"?"🐦":game==="run"?"🏃":"🙂",player.x-18,player.y,35);
+ }
+ if(game==="space"){
+ text("🌌",100,100,40);text("🌠",550,160,30);
+ objects.forEach(o=>text("☄️",o.x,o.y,26));
+ text("🚀",player.x-17,player.y,35);
+ }
+ if(game==="snake"){
+ for(let s of snake)rect(s.x*25,s.y*25,23,23,"#61e895");
+ rect(food.x*25,food.y*25,23,23,"#ff6565");
+ }
+ if(game==="pong"){
+ rect(15,player.y,14,85,"#67eaff");circle(ball.x,ball.y,10,"#ffe45b");
+ rect(720,155,14,85,"#ff7777");
+ }
+ if(game==="brick"){
+ blocks.forEach(b=>{if(b.alive)rect(b.x,b.y,59,18,"#8b68ff")});
+ rect(player.x-55,350,110,12,"#63eaff");circle(ball.x,ball.y,9,"#ffe45b");
+ }
+ if(game==="basket"){
+ circle(375,70,30,"#ffad45");rect(320,95,110,8,"#ff7777");
+ text("🏀",player.x-18,player.y,35);
+ objects.forEach(o=>circle(o.x,o.y,9,"#ffad45"));
+ }
+ if(game==="memory"){
+ matches.forEach(m=>{
+ rect(m.x-35,m.y-35,70,70,m.done?"#277b61":m.show?"#3d5790":"#6941e9");
+ text(m.done||m.show?String(m.v):"?",m.x-10,m.y+10,30);
+ });
+ text("Moves: "+moves,20,30,18);
+ }
+ document.getElementById("score").textContent="Score: "+score;
+}
+function spawn(type,x=rand(W),y=-20){objects.push({type,x,y});}
+function update(){
+ if(over)return;
+ frame++;
+ let dx=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0);
+ let dy=(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0);
+ player.x=Math.max(15,Math.min(W-15,player.x+dx*5));
+ player.y=Math.max(35,Math.min(H-35,player.y+dy*4));
+ if(game==="fight"){
+ if(keys.Space&&frame%12===0){score+=10;}
+ }
+ if(["plane","car","fly","run","coin"].includes(game)){
+ if(frame%48===0)spawn(game==="coin"?"coin":game==="plane"?"star":game==="fly"?"cloud":"obstacle");
+ objects.forEach(o=>o.y+=game==="fly"?2:4);
+ objects=objects.filter(o=>o.y<H+20);
+ objects.forEach(o=>{
+ if(Math.abs(o.x-player.x)<28&&Math.abs(o.y-player.y)<28){
+ if(o.type==="coin"||o.type==="star"){score+=10;o.y=H+100;}
+ else if(game==="fly"||game==="car"||game==="run"){finish();}
+ }
+ });
+ if(game==="fly"&&keys.Space)player.y-=5;
+ if(game==="run"&&keys.Space&&player.y>=285)player.y-=45;
+ if(game==="run"&&player.y<285)player.y+=3;
+ }
+ if(game==="space"){
+ if(frame%45===0)spawn("enemy");
+ objects.forEach(o=>o.y+=3);
+ if(keys.Space&&frame%9===0)spawn("shot",player.x,player.y-20);
+ objects=objects.filter(o=>o.y<H);
+ objects.forEach(o=>{if(o.type==="shot")objects.forEach(e=>{if(e.type==="enemy"&&Math.abs(e.x-o.x)<25&&Math.abs(e.y-o.y)<25){e.y=H+100;o.y=-100;score+=10;}})});
+ }
+ if(game==="snake"&&frame%9===0){
+ let h={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+ if(h.x<0||h.x>=30||h.y<0||h.y>=15||snake.some(s=>s.x===h.x&&s.y===h.y)){finish();}
+ else{snake.unshift(h);if(h.x===food.x&&h.y===food.y){score+=10;food={x:Math.floor(rand(30)),y:Math.floor(rand(15))};}else snake.pop();}
+ }
+ if(game==="pong"){
+ ball.x+=ball.vx;ball.y+=ball.vy;
+ if(ball.y<10||ball.y>380)ball.vy*=-1;
+ if(ball.x<30&&ball.y>player.y&&ball.y<player.y+85)ball.vx=Math.abs(ball.vx);
+ if(ball.x>710){ball.vx=-Math.abs(ball.vx);score+=1;}
+ if(ball.x<0)finish();
+ }
+ if(game==="brick"){
+ ball.x+=ball.vx;ball.y+=ball.vy;
+ if(ball.x<5||ball.x>745)ball.vx*=-1;
+ if(ball.y<5)ball.vy*=-1;
+ if(ball.y>338&&ball.x>player.x-60&&ball.x<player.x+60)ball.vy=-Math.abs(ball.vy);
+ blocks.forEach(b=>{if(b.alive&&ball.x>b.x&&ball.x<b.x+59&&ball.y>b.y&&ball.y<b.y+18){b.alive=false;ball.vy*=-1;score+=10;}});
+ if(ball.y>390)finish();
+ if(blocks.every(b=>!b.alive)){finish();}
+ }
+ if(game==="basket"&&keys.Space&&frame%30===0){spawn("basket",player.x,player.y);score+=5;}
+ if(game==="memory"&&selected.length===2){
+ let [a,b]=selected;
+ if(matches[a].v===matches[b].v){matches[a].done=matches[b].done=true;score+=20;}
+ else{matches[a].show=false;matches[b].show=false;}
+ selected=[];
+ if(matches.every(m=>m.done))finish();
+ }
+ draw();
+}
+let loop;
+function tick(){update();loop=requestAnimationFrame(tick)}
+function stop(){cancelAnimationFrame(loop)}
+function startLoop(){stop();tick()}
+document.getElementById("games").addEventListener("click",()=>{});
+document.getElementById("back").onclick=()=>{stop();document.getElementById("play").style.display="none";document.getElementById("home").style.display="block";};
+document.getElementById("restart").onclick=()=>{let g=game,n=document.getElementById("gameTitle").textContent;start(g,n);startLoop();};
+document.getElementById("left").onpointerdown=()=>keys.ArrowLeft=true;
+document.getElementById("right").onpointerdown=()=>keys.ArrowRight=true;
+document.getElementById("jump").onpointerdown=()=>keys.Space=true;
+document.getElementById("action").onpointerdown=()=>keys.Space=true;
+["left","right","jump","action"].forEach(id=>document.getElementById(id).onpointerup=()=>{keys.ArrowLeft=false;keys.ArrowRight=false;keys.Space=false;});
+window.addEventListener("keydown",e=>{
+ keys[e.key]=true;
+ if(game==="snake"){
+ if(e.key==="ArrowUp")dir={x:0,y:-1};
+ if(e.key==="ArrowDown")dir={x:0,y:1};
+ if(e.key==="ArrowLeft")dir={x:-1,y:0};
+ if(e.key==="ArrowRight")dir={x:1,y:0};
+ }
+});
+window.addEventListener("keyup",e=>keys[e.key]=false);
+canvas.addEventListener("click",e=>{
+ if(game!=="memory")return;
+ let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
+ let i=matches.findIndex(m=>Math.abs(m.x-x)<35&&Math.abs(m.y-y)<35);
+ if(i>=0&&!matches[i].done&&!matches[i].show&&selected.length<2){
+ matches[i].show=true;selected.push(i);
+ if(selected.length===2){moves++;setTimeout(()=>{if(selected.length===2){let [a,b]=selected;if(matches[a].v!==matches[b].v){matches[a].show=false;matches[b].show=false;}else{matches[a].done=matches[b].done=true;score+=20;}selected=[];draw();}},650);}
+ draw();
+ }
+});
+const oldStart=start;
+start=function(id,name){oldStart(id,name);startLoop();};
+</script>
+</body>
+</html>
+
+```
+
+**How to play:** Copy the code into a file named `index.html`, then open it in Chrome or another browser.
+
+You now have your own GameZone website! 🎮
